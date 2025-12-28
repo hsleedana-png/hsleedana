@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>움직이는 곡선</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        .container {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        svg {
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        .curve {
+            fill: none;
+            stroke: #fff;
+            stroke-width: 4;
+            filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.5));
+            transition: all 0.3s ease;
+        }
+
+        .curve:hover {
+            stroke-width: 6;
+            filter: drop-shadow(0 0 20px rgba(255, 255, 255, 0.8));
+        }
+
+        .title {
+            position: absolute;
+            top: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            font-size: 24px;
+            text-align: center;
+            opacity: 0.9;
+            z-index: 10;
+        }
+
+        .instruction {
+            position: absolute;
+            bottom: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            font-size: 16px;
+            text-align: center;
+            opacity: 0.7;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">움직이는 곡선</h1>
+        <p class="instruction">마우스를 곡선 위에 올려보세요</p>
+        <svg id="curveSvg" viewBox="0 0 800 600">
+            <path id="curve" class="curve" d="M 50 300 Q 200 100, 350 300 T 650 300 T 750 300" />
+        </svg>
+    </div>
+
+    <script>
+        const curve = document.getElementById('curve');
+        const svg = document.getElementById('curveSvg');
+        let animationId = null;
+        let isHovering = false;
+        let time = 0;
+        let mouseX = 400;
+        let mouseY = 300;
+        let targetMouseX = 400;
+        let targetMouseY = 300;
+        const numPoints = 100; // 훨씬 더 많은 점으로 부드러운 파동 곡선 생성
+        const points = [];
+
+        // 초기 점 배열 초기화 - 파동 형태로 시작
+        for (let i = 0; i <= numPoints; i++) {
+            const t = i / numPoints;
+            const x = 50 + t * 700;
+            // 초기 파동 형태: 여러 파동 겹침
+            const wave1 = Math.sin(t * Math.PI * 4) * 100;
+            const wave2 = Math.sin(t * Math.PI * 6 + 1) * 60;
+            const wave3 = Math.sin(t * Math.PI * 8 + 2) * 40;
+            const initialY = 300 + wave1 + wave2 + wave3;
+            points.push({ x: x, y: initialY, targetY: initialY });
+        }
+
+        // 부드러운 보간 함수 (easing)
+        function easeOutCubic(t) {
+            return 1 - Math.pow(1 - t, 3);
+        }
+
+        function lerp(start, end, factor) {
+            return start + (end - start) * factor;
+        }
+
+        // 곡선에 마우스 오버 이벤트
+        curve.addEventListener('mouseenter', () => {
+            isHovering = true;
+            animateCurve();
+        });
+
+        curve.addEventListener('mouseleave', () => {
+            isHovering = false;
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+            }
+        });
+
+        // SVG 전체 영역에서 마우스 추적 (더 넓은 반응 영역)
+        svg.addEventListener('mousemove', (e) => {
+            const rect = svg.getBoundingClientRect();
+            const clientX = e.clientX - rect.left;
+            const clientY = e.clientY - rect.top;
+            
+            // SVG 좌표계로 변환
+            const pt = svg.createSVGPoint();
+            pt.x = clientX;
+            pt.y = clientY;
+            const svgPoint = pt.matrixTransform(svg.getScreenCTM().inverse());
+            
+            targetMouseX = svgPoint.x;
+            targetMouseY = svgPoint.y;
+        });
+
+        // 곡선 근처에 마우스가 있는지 감지
+        svg.addEventListener('mouseenter', () => {
+            isHovering = true;
+            if (!animationId) {
+                animateCurve();
+            }
+        });
+
+        svg.addEventListener('mouseleave', () => {
+            isHovering = false;
+        });
+
+        function animateCurve() {
+            // 마우스 위치를 부드럽게 추적
+            mouseX = lerp(mouseX, targetMouseX, 0.1);
+            mouseY = lerp(mouseY, targetMouseY, 0.1);
+            
+            time += isHovering ? 0.12 : 0.04;
+            
+            const baseY = 300;
+            const baseAmplitude = isHovering ? 120 : 100; // 더 큰 진폭으로 굴곡진 파동
+            
+            // 곡선의 각 점 계산
+            for (let i = 0; i <= numPoints; i++) {
+                const t = i / numPoints;
+                const x = 50 + t * 700; // 50부터 750까지
+                
+                // 복잡한 파동 효과 - 여러 주파수와 진폭을 조합하여 굴곡진 파동 생성
+                const wave1 = Math.sin(time + t * Math.PI * 4) * baseAmplitude;
+                const wave2 = Math.sin(time * 0.8 + t * Math.PI * 6 + 1.5) * baseAmplitude * 0.6;
+                const wave3 = Math.sin(time * 1.2 + t * Math.PI * 8 + 2.3) * baseAmplitude * 0.4;
+                const wave4 = Math.sin(time * 0.6 + t * Math.PI * 10 + 3.1) * baseAmplitude * 0.3;
+                const wave5 = Math.cos(time * 0.9 + t * Math.PI * 5 + 0.7) * baseAmplitude * 0.5;
+                
+                let y = baseY + wave1 + wave2 + wave3 + wave4 + wave5;
+                
+                // 마우스 반응 효과 - 파동 형태를 유지하면서 반응
+                if (isHovering) {
+                    // 마우스와의 거리 계산
+                    const dx = mouseX - x;
+                    const dy = mouseY - baseY;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    const maxDistance = 300;
+                    
+                    // 거리에 따른 영향력 (가까울수록 강함)
+                    const influence = Math.max(0, 1 - distance / maxDistance);
+                    const smoothInfluence = influence * influence; // 부드러운 감쇠
+                    
+                    // 마우스 위치에 따른 파동 효과 - 파동 형태 유지
+                    const mouseWave1 = Math.sin((mouseX - x) * 0.015 + time * 2) * smoothInfluence * 80;
+                    const mouseWave2 = Math.cos((mouseX - x) * 0.025 + time * 1.5) * smoothInfluence * 60;
+                    
+                    // 마우스 주변에서 강한 파동 효과
+                    const mouseWave3 = Math.sin(time * 3 + distance * 0.05) * smoothInfluence * 70;
+                    const mouseWave4 = Math.cos(time * 2.2 + distance * 0.08) * smoothInfluence * 50;
+                    
+                    // 마우스 Y 위치에 따른 미묘한 변형 (파동 형태 유지)
+                    const mouseOffset = (mouseY - baseY) * smoothInfluence * 0.3;
+                    
+                    // 기본 파동에 마우스 파동 효과를 더함
+                    y += mouseWave1 + mouseWave2 + mouseWave3 + mouseWave4 + mouseOffset;
+                }
+                
+                // 부드러운 보간을 위해 목표 위치 저장
+                points[i].targetY = y;
+                points[i].x = x;
+                
+                // 이전 프레임과의 부드러운 전환
+                points[i].y = lerp(points[i].y, points[i].targetY, 0.15);
+            }
+            
+            // 부드러운 Cubic Bezier 곡선 생성
+            let path = `M ${points[0].x} ${points[0].y}`;
+            
+            for (let i = 0; i < numPoints; i++) {
+                const p0 = points[Math.max(0, i - 1)];
+                const p1 = points[i];
+                const p2 = points[i + 1];
+                const p3 = points[Math.min(numPoints, i + 2)];
+                
+                // Catmull-Rom 스플라인을 사용한 부드러운 곡선
+                const cp1x = p1.x + (p2.x - p0.x) / 6;
+                const cp1y = p1.y + (p2.y - p0.y) / 6;
+                const cp2x = p2.x - (p3.x - p1.x) / 6;
+                const cp2y = p2.y - (p3.y - p1.y) / 6;
+                
+                path += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2.x} ${p2.y}`;
+            }
+            
+            curve.setAttribute('d', path);
+            
+            animationId = requestAnimationFrame(animateCurve);
+        }
+
+        // 페이지 로드 시 애니메이션 시작
+        animateCurve();
+    </script>
+</body>
+</html>
